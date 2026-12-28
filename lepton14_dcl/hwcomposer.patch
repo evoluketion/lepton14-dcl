@@ -1,0 +1,10 @@
+# Patches for Lepton 14's /vendor/lib64/hw/hwcomposer.waydroid.so, in the format libinputreader.patch
+# describes.
+#
+# For each frame Lepton's display HAL draws SurfaceFlinger's finished image when it gets to the first
+# layer, but its loop over the layers (hwc_set) passes over those without a buffer, such as a plain
+# color behind an app's surface. When that is the first layer, the frame is never sent and its fence is
+# never closed: the screen freezes until gamescope redraws for another reason, like Steam's menu, and
+# the HAL runs out of files after about 9 minutes at 60 fps. The patch removes that check (cbz to nop).
+# The layer's own buffer isn't used here, and the code that does use one checks for it again.
+e80a40f9......b460b240f9e10313aae20317aae30316aa080040f9081940f900013fd6 4 1f2003d5
