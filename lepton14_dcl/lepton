@@ -205,6 +205,7 @@ if [[ "$(cat "${tool}/.stamp" 2>/dev/null || true)" != "${stamp}" ]]; then
     mv "${tool}.new/liblepton/liblepton.sh" "${tool}.new/liblepton/liblepton.valve.sh"
     cp "${here}/liblepton.sh" "${tool}.new/liblepton/liblepton.sh"
     cp "${here}/launcher-alias.py" "${tool}.new/liblepton/launcher-alias.py"
+    cp -r "${here}/wallpapers" "${tool}.new/liblepton/wallpapers"
     patch_library "${tool}.new" system/lib64/libinputreader.so libinputreader.patch \
         "gamepad sticks will read wrong"
     patch_library "${tool}.new" vendor/lib64/hw/hwcomposer.waydroid.so hwcomposer.patch \

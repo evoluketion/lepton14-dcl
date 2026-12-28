@@ -352,6 +352,33 @@ props_for() {
 [[ "$(props_for 1)" == $'valve=1\nro.sf.lcd_density=320\nlepton.show_full_ui=true\nwaydroid.background_start=false\npersist.waydroid.no_presentation=true' ]]
 [[ "$(props_for 0)" == $'valve=1\nro.sf.lcd_density=320' ]]
 
+# The home screen shows Lepton's logo or the chosen wallpaper, and Android's own if chosen or without the image.
+[[ -s "$derived/liblepton/wallpapers/lepton.webp" && -s "$derived/liblepton/wallpapers/armada.webp" ]]
+printf '%s\n' 'function setup_podman_mounts() { :; }' \
+    'function prefix() { echo "$MOUNTS/prefix"; }' \
+    'function data_mount_path() { echo "$MOUNTS/data"; }' \
+    'function podman_mount_entry() { echo "mount $1 $2 $3"; }' >>"$mounts/lib/liblepton.valve.sh"
+mkdir -p "$mounts/lib/wallpapers" "$tmp/wall/.local/share/lepton14-dcl" "$tmp/wall/.local/share/Steam/steamui/images"
+touch "$mounts/lib/wallpapers/"{lepton,armada}.webp "$tmp/wall/.local/share/Steam/steamui/images/startup_steamos.png"
+wallpaper_for() {
+    rm -f "$tmp/wall/.local/share/lepton14-dcl/wallpaper"
+    [[ -z "$2" ]] || printf '%s\n' "$2" >"$tmp/wall/.local/share/lepton14-dcl/wallpaper"
+    HOME="$tmp/wall" XDG_DATA_HOME="$tmp/wall/.local/share" props_for "$1" | sed -n 's/^ro.config.wallpaper=//p'
+    HOME="$tmp/wall" XDG_DATA_HOME="$tmp/wall/.local/share" APP="$1" podman_mounts "$tmp/tracefs" |
+        sed -n 's/^mount \(.*\) \/vendor\/etc\/armada_wallpaper ro$/\1/p'
+}
+[[ "$(wallpaper_for 1 armada)" == "/vendor/etc/armada_wallpaper
+$mounts/lib/wallpapers/armada.webp" ]]
+[[ "$(wallpaper_for 1 steamos)" == "/vendor/etc/armada_wallpaper
+$tmp/wall/.local/share/Steam/steamui/images/startup_steamos.png" ]]
+for choice in "" lepton other; do
+    [[ "$(wallpaper_for 1 "$choice")" == "/vendor/etc/armada_wallpaper
+$mounts/lib/wallpapers/lepton.webp" ]]
+done
+[[ -z "$(wallpaper_for 1 android)" && -z "$(wallpaper_for 0 armada)" && -z "$(wallpaper_for 0 "")" ]]
+rm "$tmp/wall/.local/share/Steam/steamui/images/startup_steamos.png"
+[[ -z "$(wallpaper_for 1 steamos)" ]]
+
 # An app that asks for All files access has it before it starts, whether Lepton names the app or not.
 printf '%s\n' \
     'function get_app_id() { echo own.app; }' \
