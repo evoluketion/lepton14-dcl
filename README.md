@@ -24,6 +24,9 @@ development containers do, so Android's status and navigation bars can appear ov
 Lepton 14 delivers an app's frames unevenly, some a screen refresh early or late. The tool turns off the
 timing feedback that causes this, so a steady 30 or 60 fps game reaches the screen evenly.
 
+Lepton 14 refuses an app whose launcher entry is an `activity-alias`, calling the APK malformed. The tool
+finds the alias itself, with `lepton14_dcl/launcher-alias.py`, and starts the app by it.
+
 Apps that request All files access get it at every launch. They can then read and change your home
 folder and SD cards, and turning it off in Android only lasts until the next launch.
 

@@ -428,6 +428,30 @@ if armada_wrap extract_app_id "split APKs"; then
     }
 fi
 
+# Valve's extractor misses a launcher entry that is an activity-alias, and Lepton then calls the APK
+# malformed and exits.
+if armada_wrap extract_app_activity "apps launched by an activity-alias"; then
+    function extract_app_activity()
+    {
+        local ACTIVITY
+        ACTIVITY="$(valve_extract_app_activity "$@")" || true
+        if [[ -z "${ACTIVITY}" ]]; then
+            ACTIVITY="$(python3 -I "${LEPTON_DIR}/launcher-alias.py" "${1:-$(get_apk_path)}")" ||
+                armada_log "could not look for a launcher alias in ${1:-$(get_apk_path)}"
+        fi
+        printf '%s' "${ACTIVITY}"
+    }
+
+    # A launch reads everything from the APK at once instead.
+    if armada_wrap load_apk_info "apps launched by an activity-alias"; then
+        function load_apk_info()
+        {
+            valve_load_apk_info "$@"
+            [[ -n "${APP_ACTIVITY}" ]] || APP_ACTIVITY="$(extract_app_activity "${APK_INFO_PATH}")"
+        }
+    fi
+fi
+
 if armada_wrap extract_app_hash "split APK change tracking"; then
     function extract_app_hash()
     {
