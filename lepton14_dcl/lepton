@@ -203,6 +203,7 @@ if [[ "$(cat "${tool}/.stamp" 2>/dev/null || true)" != "${stamp}" ]]; then
     # lepton sources liblepton/liblepton.sh; ours takes that name and loads Valve's.
     mv "${tool}.new/liblepton/liblepton.sh" "${tool}.new/liblepton/liblepton.valve.sh"
     cp "${here}/liblepton.sh" "${tool}.new/liblepton/liblepton.sh"
+    cp "${here}/launcher-alias.py" "${tool}.new/liblepton/launcher-alias.py"
     patch_inputreader "${tool}.new"
     # A split install makes `pm path` print a line per APK.
     guest=("${tool}.new/images/rootfs_overlay/system/bin/cmd" "${tool}.new/images/rootfs_overlay/vendor/bin/fix_obb_symlink.sh")

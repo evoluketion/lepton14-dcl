@@ -489,6 +489,61 @@ launch 0 '' --network host
 ended
 if grep -q '^podman run' "$tmp/podman.log"; then exit 1; fi
 
+# An app whose launcher entry is an activity-alias starts by the alias's name; Valve's extractor
+# finds nothing in these. Each APK's manifest is built from "tag attribute=value ..." lines, indented.
+make_apk() {
+    python3 -I "$ROOT/tests/make-apk.py" "$1"
+}
+launcher='   intent-filter
+    action name=android.intent.action.MAIN
+    category name=android.intent.category.LAUNCHER'
+mkdir -p "$tmp/alias/lib"
+cp "$TOOL/liblepton.sh" "$TOOL/launcher-alias.py" "$tmp/alias/lib/"
+printf '%s\n' \
+    'LEPTON_DIR="$LIB"' \
+    'APP_PATH="$APK"' \
+    'APP_ACTIVITY=' \
+    'function get_apk_path() { echo "$APK"; }' \
+    'function extract_app_activity() { printf %s "$FOUND"; return "${FOUND_EXIT:-0}"; }' \
+    'function load_apk_info() { APK_INFO_PATH="$APK"; APP_ACTIVITY="$FOUND"; }' \
+    'function show_loaded() { load_apk_info; echo "$APP_ACTIVITY"; }' \
+    >"$tmp/alias/lib/liblepton.valve.sh"
+activity() {
+    LIB="$tmp/alias/lib" APK="$tmp/alias/app.apk" FOUND="${FOUND:-}" \
+        bash -euo pipefail -c 'source "$1"; shift; "$@"' _ "$tmp/alias/lib/liblepton.sh" "$@" 2>/dev/null
+}
+make_apk "$tmp/alias/app.apk" <<EOF
+manifest package=my.app
+ application
+  activity name=my.app.Real
+  activity-alias name=my.app.Share targetActivity=my.app.Real
+   intent-filter
+    action name=android.intent.action.SEND
+  activity-alias name=my.app.OtherIcon enabled=false targetActivity=my.app.Real
+$launcher
+  activity-alias name=old.name.Main enabled=true targetActivity=my.app.Real
+$launcher
+EOF
+[[ "$(activity extract_app_activity)" == old.name.Main ]]
+[[ "$(activity extract_app_activity "$tmp/alias/app.apk")" == old.name.Main ]]
+[[ "$(activity show_loaded)" == old.name.Main ]]
+[[ "$(FOUND_EXIT=1 activity extract_app_activity)" == old.name.Main ]]
+# What Valve's extractor does find is used as it is.
+[[ "$(FOUND=.Valve activity extract_app_activity)" == .Valve ]]
+[[ "$(FOUND=.Valve activity show_loaded)" == .Valve ]]
+# A short name belongs to the app's package.
+for name in .Main Main; do
+    printf 'manifest package=my.app\n application\n  activity-alias name=%s\n%s\n' "$name" "$launcher" |
+        make_apk "$tmp/alias/app.apk"
+    [[ "$(activity show_loaded)" == my.app.Main ]]
+done
+# Without a launcher, or with an unreadable APK, there is still no activity and Valve's check reports it.
+printf 'manifest package=my.app\n application\n  activity-alias name=.Main\n' | make_apk "$tmp/alias/app.apk"
+[[ -z "$(activity show_loaded)" ]]
+printf 'not an apk\n' >"$tmp/alias/app.apk"
+[[ -z "$(activity show_loaded)" ]]
+cmp -s "$derived/liblepton/launcher-alias.py" "$TOOL/launcher-alias.py"
+
 # A split set installs together and is tracked as one; a lone APK goes through as it came.
 [[ "$(hooks get_apk_path 2>/dev/null)" == "$tmp/app/base.apk" ]]
 [[ "$(hooks podman_attach --no-term timeout 600 pm install -g /data/steam_app/base.apk 2>/dev/null)" == \
