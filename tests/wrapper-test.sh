@@ -155,6 +155,25 @@ grep -q 'found 2 times' "$tmp/inputreader"
 [[ ! -e "$patched" ]]
 rm -r "$lib64"
 
+# The display HAL is patched the same way, with the patch it ships with: only the check for a layer's
+# buffer goes, wherever it jumps to.
+hal=vendor/lib64/hw/hwcomposer.waydroid.so
+mkdir -p "$lepton/images/rootfs/${hal%/*}"
+before=e8224039e80a40f9 check=08ffffb4 after=60b240f9e10313aae20317aae30316aa080040f9081940f900013fd6
+python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.argv[1]))' "$before$check$after" \
+    >"$lepton/images/rootfs/$hal"
+printf 'v%s\n' "$((build++))" >"$lepton/images/version.txt"
+run run 2>"$tmp/hal"
+[[ "$(od -An -v -tx1 "$derived/images/rootfs_overlay/$hal" | tr -d ' \n')" == "${before}1f2003d5$after" ]]
+[[ "$(od -An -v -tx1 "$lepton/images/rootfs/$hal" | tr -d ' \n')" == "$before$check$after" ]]
+[[ ! -s "$tmp/hal" ]]
+printf 'changed!' >"$lepton/images/rootfs/$hal"
+printf 'v%s\n' "$((build++))" >"$lepton/images/version.txt"
+run run 2>"$tmp/hal"
+grep -q 'hwcomposer patch found 0 times' "$tmp/hal"
+[[ ! -e "$derived/images/rootfs_overlay/$hal" ]]
+rm -r "$lepton/images/rootfs/vendor"
+
 # The build named in tested-lepton is copied once Steam has it fully installed, and that copy runs
 # from then on, whatever Steam's install becomes.
 manifest="$library/steamapps/appmanifest_5181730.acf"
