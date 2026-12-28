@@ -183,6 +183,30 @@ if [[ -n "${SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD:-}" ]]; then
     LEPTON_ENV_SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD="${SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD}"
 fi
 
+ARMADA_WALLPAPER=/vendor/etc/armada_wallpaper
+
+# The image for Android's home screen, which shows while an app loads: Lepton's logo unless Decky Compat
+# Loader wrote another choice. Nothing is printed when Android's own stays, or the image is missing.
+function armada_wallpaper()
+{
+    local DATA="${XDG_DATA_HOME:-${HOME}/.local/share}" CHOICE="" IMAGE
+    local DIR="$(dirname -- "${BASH_SOURCE[0]}")/wallpapers"
+    is_app || return 0
+    read -r CHOICE 2>/dev/null <"${DATA}/lepton14-dcl/wallpaper" || true
+    case "${CHOICE}" in
+        armada) IMAGE="${DIR}/armada.webp" ;;
+        # Valve's image, from the user's own Steam.
+        steamos) IMAGE="${HOME}/.local/share/Steam/steamui/images/startup_steamos.png" ;;
+        android) return 0 ;;
+        *) IMAGE="${DIR}/lepton.webp" ;;
+    esac
+    if [[ -r "${IMAGE}" ]]; then
+        printf '%s' "${IMAGE}"
+    else
+        armada_log "no wallpaper at ${IMAGE}; keeping Android's"
+    fi
+}
+
 function armada_ext_display()
 {
     [[ -n "${ARMADA_EXT_WAYLAND_DISPLAY:-}" && -e "${XDG_RUNTIME_DIR}/${ARMADA_EXT_WAYLAND_DISPLAY}" ]]
@@ -218,6 +242,11 @@ if armada_wrap setup_podman_mounts "gamepads and the second display"; then
             podman_mount_entry "$(prefix)/armada_no_atrace.rc" /vendor/etc/init/android.hardware.atrace@1.0-service.rc ro
         fi
 
+        local WALLPAPER="$(armada_wallpaper)"
+        if [[ -n "${WALLPAPER}" ]]; then
+            podman_mount_entry "${WALLPAPER}" "${ARMADA_WALLPAPER}" ro
+        fi
+
         # Steam Input presents every controller as a virtual pad, vendor 28de.
         local SYS_EV EV
         for SYS_EV in /sys/devices/virtual/input/input*/event*; do
@@ -249,6 +278,9 @@ if armada_wrap setup_props "phone density, the second display, other apps' windo
             # The display HAL realigns its vsync to each presentation feedback, and frames land a refresh
             # early or late. Without the feedback its 120 Hz clock runs steadily and frames go out evenly.
             echo "persist.waydroid.no_presentation=true" >> "${PROPS_FILE}"
+        fi
+        if [[ -n "$(armada_wallpaper 2>/dev/null)" ]]; then
+            echo "ro.config.wallpaper=${ARMADA_WALLPAPER}" >> "${PROPS_FILE}"
         fi
         if armada_ext_display && grep -q '^waydroid.wayland_display=' "${PROPS_FILE}"; then
             echo "waydroid.wayland_display_ext=wayland-1" >> "${PROPS_FILE}"

@@ -34,6 +34,11 @@ finds the alias itself, with `lepton14_dcl/launcher-alias.py`, and starts the ap
 Apps that request All files access get it at every launch. They can then read and change your home
 folder and SD cards, and turning it off in Android only lasts until the next launch.
 
+Android's home screen shows for a moment while an app loads. The tool gives it Lepton's logo
+as its wallpaper. Decky Compat Loader can change it for the next time an app starts, by putting one of
+these in `~/.local/share/lepton14-dcl/wallpaper`: `armada` for Armada's logo, `steamos` for the startup
+image in your own Steam install, or `android` for Android's own wallpaper.
+
 Each release names the Lepton 14 build it was tested with in `lepton14_dcl/tested-lepton`. When
 Steam has that build fully installed, the tool keeps a copy of it in
 `~/.local/share/lepton14-dcl/lepton/` and runs the copy from then on, so a Lepton 14 update from
@@ -69,3 +74,8 @@ Publish a GitHub release tagged `v<version>` and CI attaches `lepton14_dcl-<vers
 `UPSTREAM`. Like those files, this repository is licensed GPL-2.0-or-later (see `LICENSE`).
 Split APK installation on Lepton 14 v3.3.11 follows Armada's Lepton 3.3 support,
 [armada-os/armada#1163](https://github.com/armada-os/armada/pull/1163).
+
+`lepton14_dcl/wallpapers/armada.webp` is the logo from Armada's `armada-logos` package on a dark background,
+and is licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) like the logo.
+`lepton.webp` there is the Lepton logo from its Steam library artwork. That logo is Valve's, not covered by this
+repository's license.
