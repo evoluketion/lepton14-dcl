@@ -228,6 +228,7 @@ function armada_second_screen_off()
 # Lepton 14's display HAL has no external display like Armada's for Android 11, so a program in the
 # container makes Android a virtual one and shows it on the bottom screen's compositor. Its source is
 # in second-screen/. "copy" in DCL_SECOND_SCREEN stops it sharing Android's buffers with the compositor.
+# The system app has Android call that screen built-in, as some apps leave virtual ones alone.
 function armada_second_screen_mounts()
 {
     local SERVICE="$(prefix)/armada_second_screen.rc"
@@ -247,6 +248,7 @@ function armada_second_screen_mounts()
     podman_mount_entry "${XDG_RUNTIME_DIR}/${ARMADA_EXT_WAYLAND_DISPLAY}" /waydroid/xdg/wayland-1 rw,U
     podman_mount_entry "${LOG}" /waydroid/xdg/second-screen.log rw
     podman_mount_entry "$(dirname -- "${BASH_SOURCE[0]}")/second-screen.jar" /vendor/etc/second-screen.jar ro
+    podman_mount_entry "$(dirname -- "${BASH_SOURCE[0]}")/second-screen-system.apk" /system/app/DclSecondScreen/DclSecondScreen.apk ro
     # init runs these files' actions by name, and the wait in lepton_app_launch.rc would hold this one up.
     podman_mount_entry "${SERVICE}" /vendor/etc/init/armada_second_screen.rc ro
 }

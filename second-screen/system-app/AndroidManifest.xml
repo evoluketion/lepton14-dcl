@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android's system server loads the providers of system apps in the process "system" as it starts. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dcl.secondscreen"
+    android:sharedUserId="android.uid.system"
+    android:versionCode="1"
+    android:versionName="1">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="29" />
+    <application
+        android:allowBackup="false"
+        android:directBootAware="true"
+        android:label="Second screen"
+        android:process="system">
+        <provider
+            android:name=".BuiltInProvider"
+            android:authorities="dcl.secondscreen"
+            android:directBootAware="true"
+            android:exported="false" />
+    </application>
+</manifest>

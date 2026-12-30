@@ -57,8 +57,10 @@ tool starts a small program inside Android instead (`lepton14_dcl/second-screen.
 window on the bottom screen's gamescope, and passes touches back. The window is only there while an app uses
 the display, so the bottom screen's desktop is back when it doesn't. Nothing in Lepton 14 is patched for it.
 
-- Android calls such a display virtual, and some apps treat that like a TV. PokeDaisy puts the game on it at
-  first: turn off Swap Screens once in its settings.
+- Android calls such a display virtual, and some apps, such as Peanuts Native, leave those alone. So a small
+  system app (`lepton14_dcl/second-screen-system.apk`) has Android call it built-in. If that fails, it stays
+  virtual, and the log below says so.
+- If an app such as PokeDaisy has its screens the wrong way round, change Swap Screens in its settings.
 - It is 60 Hz and 320 dpi.
 - What happened in the last launch is in `~/.local/share/lepton14-dcl/second-screen.log`.
   If that is empty, the program didn't start; Lepton's own log or `logcat` says why.
@@ -69,9 +71,10 @@ the display, so the bottom screen's desktop is back when it doesn't. Nothing in 
   `~/.local/share/lepton14-dcl/second-screen-off`, one per line. For any other app,
   `ARMADA_EXT_WAYLAND_DISPLAY= %command%` in its launch options does the same.
 
-`second-screen/build.sh` builds the jar, on Debian or Ubuntu with `default-jdk-headless`, `dalvik-exchange`,
-`libandroid-23-java` and `zip`. CI checks that the jar
-matches its source, so commit them together; other JDKs than 21 may pack it differently.
+`second-screen/build.sh` builds the jar and the system app, on Debian or Ubuntu with `aapt`,
+`android-framework-res`, `apksigner`, `dalvik-exchange`, `default-jdk-headless`, `libandroid-23-java`, `zip` and
+`zipalign`. CI checks that both match their source, so commit them together; other JDKs than 21 may pack them
+differently. The system app is signed with the test key Android publishes, as Lepton 14 is.
 
 ## Install
 

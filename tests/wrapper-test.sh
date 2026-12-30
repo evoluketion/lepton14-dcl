@@ -113,6 +113,7 @@ run run
 ARMADA_EXT_WAYLAND_DISPLAY='' run run
 [[ "$(<"$tmp/result")" == run ]]
 cmp -s "$derived/liblepton/second-screen.jar" "$TOOL/second-screen.jar"
+cmp -s "$derived/liblepton/second-screen-system.apk" "$TOOL/second-screen-system.apk"
 
 # A Lepton update, an image update or a changed tool directory rebuilds the copy.
 printf 'v2\n' >"$lepton/version.txt"
@@ -343,6 +344,7 @@ printf 'last launch\n' >"$tmp/second/lepton14-dcl/second-screen.log"
 "mount $tmp/run/gamescope-secondary /waydroid/xdg/wayland-1 rw,U
 mount $tmp/second/lepton14-dcl/second-screen.log /waydroid/xdg/second-screen.log rw
 mount $mounts/lib/second-screen.jar /vendor/etc/second-screen.jar ro
+mount $mounts/lib/second-screen-system.apk /system/app/DclSecondScreen/DclSecondScreen.apk ro
 mount $mounts/prefix/armada_second_screen.rc /vendor/etc/init/armada_second_screen.rc ro" ]]
 [[ ! -s "$tmp/second/lepton14-dcl/second-screen.log" ]]
 grep -q '^service dcl_second_screen .* dcl.secondscreen.Main /waydroid/xdg/wayland-1 320 /waydroid/xdg/second-screen.log copy$' \

@@ -16,12 +16,13 @@ jobs:
       - name: Test the second screen
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends dalvik-exchange gcc grim libandroid-23-java \
-            libwayland-dev openjdk-21-jdk-headless pkg-config sway wayland-protocols weston zip
+          sudo apt-get install -y --no-install-recommends aapt android-framework-res apksigner dalvik-exchange \
+            gcc grim libandroid-23-java libwayland-dev openjdk-21-jdk-headless pkg-config sway wayland-protocols \
+            weston zip zipalign
           export PATH="/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH"
           bash second-screen/tests/run.sh
           bash second-screen/build.sh
-          git diff --exit-code lepton14_dcl/second-screen.jar
+          git diff --exit-code lepton14_dcl/second-screen.jar lepton14_dcl/second-screen-system.apk
 
       - name: Shellcheck
         # liblepton.sh is Armada's, sourced into Valve's script; SC2016: single quotes expand in the child shell.

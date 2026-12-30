@@ -22,6 +22,7 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Date;
 
@@ -34,7 +35,8 @@ import java.util.Date;
  * app_process Main SOCKET DPI LOG [copy]
  */
 public final class Main implements Panel.Listener, TouchStream.Sink, AppWindows.Listener {
-    private static final String TAG = "DclSecondScreen";
+    static final String TAG = "DclSecondScreen";
+    static final String DISPLAY_NAME = "Second screen";
     /** Tells the app's launch that the display is there, or that there won't be one. */
     private static final String STATE = "dcl.second_screen";
 
@@ -54,6 +56,8 @@ public final class Main implements Panel.Listener, TouchStream.Sink, AppWindows.
 
     /** Apps replace their windows; the desktop behind shouldn't flash through when they do. */
     private static final long HIDE_DELAY = 200;
+
+    private static final long BUILT_IN_WAIT = 2000;
 
     private static String logFile;
 
@@ -106,8 +110,7 @@ public final class Main implements Panel.Listener, TouchStream.Sink, AppWindows.
 
     private static void setState(String state) {
         try {
-            Class.forName("android.os.SystemProperties").getMethod("set", String.class, String.class)
-                    .invoke(null, STATE, state);
+            Properties.set(STATE, state);
         } catch (Exception e) {
             log("can't set " + STATE + ": " + e);
         }
@@ -136,10 +139,11 @@ public final class Main implements Panel.Listener, TouchStream.Sink, AppWindows.
         Context context = (Context) thread.getClass().getMethod("getSystemContext").invoke(thread);
         DisplayManager displays = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
         prepareTouch();
-        VirtualDisplay display = displays.createVirtualDisplay("Second screen", panel.width(), panel.height(), dpi,
+        VirtualDisplay display = displays.createVirtualDisplay(DISPLAY_NAME, panel.width(), panel.height(), dpi,
                 reader.getSurface(), PUBLIC | PRESENTATION | OWN_CONTENT_ONLY | SUPPORTS_TOUCH | TRUSTED);
         if (display == null) throw new IOException("Android made no display");
         displayId = display.getDisplay().getDisplayId();
+        makeBuiltIn(displayId);
         try {
             windows = new AppWindows(displayId, handler, this);
             windows.start();
@@ -175,6 +179,33 @@ public final class Main implements Panel.Listener, TouchStream.Sink, AppWindows.
         events.start();
         log("display " + displayId + " is ready: " + panel.width() + "x" + panel.height() + " at " + dpi + " dpi");
         setState("ready");
+    }
+
+    /** Has BuiltIn change the display's type before the app starts. Without it, it stays virtual, which many apps take too. */
+    private static void makeBuiltIn(int display) {
+        try {
+            if (!Properties.get(BuiltIn.STATE).equals("waiting")) {
+                log("apps will see a virtual display: nothing in Android's system server can change it");
+                return;
+            }
+            // A Display keeps the type it had when it was made.
+            Class<?> global = Class.forName("android.hardware.display.DisplayManagerGlobal");
+            Object displays = global.getMethod("getInstance").invoke(null);
+            Method info = global.getMethod("getDisplayInfo", int.class);
+            Field type = Class.forName("android.view.DisplayInfo").getField("type");
+            Properties.set(BuiltIn.STATE, "wanted");
+            long end = SystemClock.uptimeMillis() + BUILT_IN_WAIT;
+            while (type.getInt(info.invoke(displays, display)) != BuiltIn.TYPE_INTERNAL) {
+                if (SystemClock.uptimeMillis() > end || Properties.get(BuiltIn.STATE).equals("failed")) {
+                    log("apps will see a virtual display: changing it " + Properties.get(BuiltIn.STATE));
+                    return;
+                }
+                Thread.sleep(20);
+            }
+            log("apps will see a built-in display");
+        } catch (Exception e) {
+            log("apps may see a virtual display: " + e);
+        }
     }
 
     private void received(byte[] bytes, int length) {
