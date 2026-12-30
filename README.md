@@ -7,8 +7,8 @@ with Steam's Lepton 14 (app 5181730) instead of the Android 11 Lepton that Armad
 Armada or made by its developers.
 
 It is Armada's `lepton-armada` wrapper, pointed at Lepton 14: controllers, phone density, the home
-folder and SD cards, split APKs and keeping app data between launches all carry over. The second
-screen and Armada's own file picker build do not, because Armada builds those for Android 11.
+folder and SD cards, split APKs and keeping app data between launches all carry over. Armada's
+own file picker build does not, because Armada builds it for Android 11.
 
 Lepton 14's Android ignores a controller's real stick ranges, which pins the sticks and drops the
 right stick and triggers. The tool fixes this by patching a copy of `libinputreader.so` using
@@ -16,6 +16,9 @@ right stick and triggers. The tool fixes this by patching a copy of `libinputrea
 code around it, not by a fixed offset, so it survives Lepton 14 updates that only rebuild the library.
 If an update changes that code, the tool logs a warning and leaves the library as it is, and the
 sticks stop working until the patch file is updated.
+
+On a dual-screen device in game mode, Android gets the bottom screen as a second display, with touch, so
+apps made for two screens use both. See [Second screen](#second-screen).
 
 Lepton 14 normally shows only the app's own windows, and the screen freezes when another app's window
 covers them, such as Android's file picker or Settings. The tool shows all of Android instead, as Valve's
@@ -46,6 +49,28 @@ Steam, or its removal, does not change what apps run on. On a btrfs drive such a
 Armada's home, the copy shares its data with Steam's install. If Steam only has another build, the
 tool runs that one, untested, and says so in `~/.local/share/lepton14-dcl/launch.log`.
 
+## Second screen
+
+Lepton 14's display HAL knows one screen, and Armada's fix for that is a HAL built for Android 11. So the
+tool starts a small program inside Android instead (`lepton14_dcl/second-screen.jar`, source in
+`second-screen/`). It makes a virtual display that apps can present on or start activities on, shows it in a
+window on the bottom screen's gamescope, and passes touches back. The window is only there while an app uses
+the display, so the bottom screen's desktop is back when it doesn't. Nothing in Lepton 14 is patched for it.
+
+- Android calls such a display virtual, and some apps treat that like a TV. PokeDaisy puts the game on it at
+  first: turn off Swap Screens once in its settings.
+- It is 60 Hz and 320 dpi.
+- What happened in the last launch is in `~/.local/share/lepton14-dcl/second-screen.log`.
+  If that is empty, the program didn't start; Lepton's own log or `logcat` says why.
+- If the bottom screen stays black or shows garbage, set the app's launch options to `DCL_SECOND_SCREEN=copy %command%`, which
+  copies each frame instead of sharing Android's memory with gamescope.
+- If gamescope restarts on the bottom screen, the app goes back to one screen until it is started again.
+- `ARMADA_EXT_WAYLAND_DISPLAY= %command%` leaves the bottom screen alone.
+
+`second-screen/build.sh` builds the jar, on Debian or Ubuntu with `default-jdk-headless`, `dalvik-exchange`,
+`libandroid-23-java` and `zip`. CI checks that the jar
+matches its source, so commit them together; other JDKs than 21 may pack it differently.
+
 ## Install
 
 1. Install Lepton 14 from a desktop terminal: `steam steam://install/5181730`
@@ -62,6 +87,10 @@ launch.
 ## Tests
 
     bash tests/wrapper-test.sh
+    bash second-screen/tests/run.sh
+
+The second needs a JDK, a C compiler, `libwayland-dev` and `wayland-protocols`, and also tests against `sway`
+(with `grim`) and `weston` if they are installed.
 
 ## Releases
 

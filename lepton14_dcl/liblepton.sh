@@ -209,7 +209,33 @@ function armada_wallpaper()
 
 function armada_ext_display()
 {
-    [[ -n "${ARMADA_EXT_WAYLAND_DISPLAY:-}" && -e "${XDG_RUNTIME_DIR}/${ARMADA_EXT_WAYLAND_DISPLAY}" ]]
+    [[ -n "${ARMADA_EXT_WAYLAND_DISPLAY:-}" && -S "${XDG_RUNTIME_DIR}/${ARMADA_EXT_WAYLAND_DISPLAY}" ]] && is_app
+}
+
+# Lepton 14's display HAL has no external display like Armada's for Android 11, so a program in the
+# container makes Android a virtual one and shows it on the bottom screen's compositor. Its source is
+# in second-screen/. "copy" in DCL_SECOND_SCREEN stops it sharing Android's buffers with the compositor.
+function armada_second_screen_mounts()
+{
+    local SERVICE="$(prefix)/armada_second_screen.rc"
+    local LOG="${XDG_DATA_HOME:-${HOME}/.local/share}/lepton14-dcl/second-screen.log"
+    mkdir -p "${LOG%/*}"
+    : >"${LOG}"
+    printf '%s\n' \
+        'service dcl_second_screen /system/bin/app_process64 -Djava.class.path=/vendor/etc/second-screen.jar /system/bin --nice-name=dcl_second_screen dcl.secondscreen.Main /waydroid/xdg/wayland-1 320 /waydroid/xdg/second-screen.log '"${DCL_SECOND_SCREEN:-share}" \
+        '    user system' \
+        '    group system graphics' \
+        '    disabled' \
+        '    oneshot' \
+        'on property:sys.boot_completed=1' \
+        '    start dcl_second_screen' \
+        >"${SERVICE}"
+    chmod 0644 "${SERVICE}" # init skips files others can write to
+    podman_mount_entry "${XDG_RUNTIME_DIR}/${ARMADA_EXT_WAYLAND_DISPLAY}" /waydroid/xdg/wayland-1 rw,U
+    podman_mount_entry "${LOG}" /waydroid/xdg/second-screen.log rw
+    podman_mount_entry "$(dirname -- "${BASH_SOURCE[0]}")/second-screen.jar" /vendor/etc/second-screen.jar ro
+    # init runs these files' actions by name, and the wait in lepton_app_launch.rc would hold this one up.
+    podman_mount_entry "${SERVICE}" /vendor/etc/init/armada_second_screen.rc ro
 }
 
 if armada_wrap setup_podman_mounts "gamepads and the second display"; then
@@ -258,12 +284,12 @@ if armada_wrap setup_podman_mounts "gamepads and the second display"; then
         done
 
         if armada_ext_display; then
-            podman_mount_entry "${XDG_RUNTIME_DIR}/${ARMADA_EXT_WAYLAND_DISPLAY}" "/waydroid/xdg/wayland-1" rw,U
+            armada_second_screen_mounts
         fi
     }
 fi
 
-if armada_wrap setup_props "phone density, the second display, other apps' windows and frame pacing"; then
+if armada_wrap setup_props "phone density, other apps' windows and frame pacing"; then
     function setup_props()
     {
         valve_setup_props "$@"
@@ -281,9 +307,6 @@ if armada_wrap setup_props "phone density, the second display, other apps' windo
         fi
         if [[ -n "$(armada_wallpaper 2>/dev/null)" ]]; then
             echo "ro.config.wallpaper=${ARMADA_WALLPAPER}" >> "${PROPS_FILE}"
-        fi
-        if armada_ext_display && grep -q '^waydroid.wayland_display=' "${PROPS_FILE}"; then
-            echo "waydroid.wayland_display_ext=wayland-1" >> "${PROPS_FILE}"
         fi
     }
 fi
@@ -343,12 +366,16 @@ fi
 
 # Lepton's own grants at install leave All files access off, and turning it on in Android's Settings was
 # not saved for the next launch. So it is set before every start, for apps that request it.
-if armada_wrap run_app_commands "All files access"; then
+# Some apps only look for a second screen as they start, so they wait for it to be there, or to fail.
+if armada_wrap run_app_commands "All files access and waiting for the second screen"; then
     function run_app_commands()
     {
         local APP="${1:-$(get_app_id)}"
         local OP=MANAGE_EXTERNAL_STORAGE
         printf '%s\n' "if dumpsys package ${APP} | grep -q android.permission.${OP}; then appops set --uid ${APP} ${OP} allow; fi"
+        if armada_ext_display; then
+            printf '%s\n' "timeout 10 sh -c 'until getprop dcl.second_screen | grep -q . || getprop init.svc.dcl_second_screen | grep -q stopped; do sleep 0.1; done'"
+        fi
         valve_run_app_commands "$@"
     }
 fi
