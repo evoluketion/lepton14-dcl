@@ -209,7 +209,20 @@ function armada_wallpaper()
 
 function armada_ext_display()
 {
-    [[ -n "${ARMADA_EXT_WAYLAND_DISPLAY:-}" && -S "${XDG_RUNTIME_DIR}/${ARMADA_EXT_WAYLAND_DISPLAY}" ]] && is_app
+    [[ -n "${ARMADA_EXT_WAYLAND_DISPLAY:-}" && -S "${XDG_RUNTIME_DIR}/${ARMADA_EXT_WAYLAND_DISPLAY}" ]] && is_app &&
+        ! armada_second_screen_off
+}
+
+# Decky Compat Loader lists the APKs that shouldn't get the second screen, one path per line.
+function armada_second_screen_off()
+{
+    local LIST="${XDG_DATA_HOME:-${HOME}/.local/share}/lepton14-dcl/second-screen-off" APK LINE
+    [[ -r "${LIST}" ]] || return 1
+    APK="$(readlink -f "${ARMADA_APK:-$(get_apk_path)}")"
+    while IFS= read -r LINE || [[ -n "${LINE}" ]]; do
+        [[ -z "${LINE}" || "$(readlink -f "${LINE}")" != "${APK}" ]] || return 0
+    done <"${LIST}"
+    return 1
 }
 
 # Lepton 14's display HAL has no external display like Armada's for Android 11, so a program in the
@@ -315,6 +328,8 @@ if armada_wrap setup_mounts "home folder and SD cards"; then
     function setup_mounts()
     {
         local STAGED
+        # The APK as Steam names it, before a staged copy takes its place.
+        ARMADA_APK="$(get_apk_path)" || true
         if is_app && STAGED="$(armada_stage_apk "$(get_apk_path)")"; then
             armada_log "running $(get_apk_path) from ${STAGED}"
             APP_PATH="${STAGED}"

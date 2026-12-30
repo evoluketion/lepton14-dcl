@@ -335,7 +335,7 @@ mount $mounts/prefix/armada_no_atrace.rc /vendor/etc/init/android.hardware.atrac
 second_screen_mounts() {
     XDG_RUNTIME_DIR="$tmp/run" XDG_DATA_HOME="$tmp/second" ARMADA_EXT_WAYLAND_DISPLAY="$1" MOUNTS="$mounts" \
         bash -euo pipefail -c 'source "$1"; eval "$2"; setup_podman_mounts' _ \
-        "$mounts/lib/liblepton.sh" "function is_app() { $2; }" 2>/dev/null | grep -E 'second|wayland' || true
+        "$mounts/lib/liblepton.sh" "function is_app() { $2; }; function get_apk_path() { echo '$tmp/staged/game.apk'; }; ${3:-}" 2>/dev/null | grep -E 'second|wayland' || true
 }
 mkdir -p "$tmp/second/lepton14-dcl"
 printf 'last launch\n' >"$tmp/second/lepton14-dcl/second-screen.log"
@@ -353,6 +353,18 @@ grep -q ' share$' "$mounts/prefix/armada_second_screen.rc"
 # Not without the compositor, nor for a container that runs no app.
 [[ -z "$(second_screen_mounts gone true)" && -z "$(second_screen_mounts '' true)" ]]
 [[ -z "$(second_screen_mounts gamescope-secondary false)" ]]
+# Nor for an APK on Decky Compat Loader's list, by whichever path, even while it runs from a staged copy.
+off="$tmp/second/lepton14-dcl/second-screen-off"
+mkdir -p "$tmp/apps/My Game" "$tmp/staged"
+ln -s "$tmp/apps" "$tmp/apps-link"
+touch "$tmp/apps/My Game/My Game.apk" "$tmp/apps/My Game/Other.apk" "$tmp/staged/game.apk"
+printf '%s\n' "$tmp/gone.apk" "$tmp/apps-link/My Game/My Game.apk" >"$off"
+[[ -z "$(second_screen_mounts gamescope-secondary true "ARMADA_APK='$tmp/apps/My Game/My Game.apk'")" ]]
+[[ -n "$(second_screen_mounts gamescope-secondary true "ARMADA_APK='$tmp/apps/My Game/Other.apk'")" ]]
+[[ -n "$(second_screen_mounts gamescope-secondary true)" ]]
+printf '%s' "$tmp/staged/game.apk" >"$off"
+[[ -n "$(second_screen_mounts gamescope-secondary true "ARMADA_APK='$tmp/apps/My Game/Other.apk'")" ]]
+rm "$off"
 # A launch script left in a reused prefix is replaced, not appended to.
 printf '%s\n' \
     'function prefix() { echo "$MOUNTS/prefix"; }' \
@@ -464,6 +476,8 @@ mounts_for() {
 staged="$stage/data/lepton14-dcl/apks/steamlaunch-1"
 # In a folder with other files and mounts, like $HOME, the APK and its own files are linked across.
 touch "$stage/home/game.apk" "$stage/home/other.apk" "$stage/home/notes.txt" "$stage/home/obb/main.obb" "$stage/home/steam_appid.txt"
+[[ "$(APK="$stage/home/game.apk" LEPTON_CONTEXT=steamlaunch-1 XDG_DATA_HOME="$stage/data" bash -euo pipefail -c \
+    'source "$1"; setup_mounts >/dev/null; echo "$ARMADA_APK"' _ "$stage/lib/liblepton.sh" 2>/dev/null)" == "$stage/home/game.apk" ]]
 [[ "$(mounts_for "$stage/home/game.apk")" == "valve mounts $staged/game.apk
 after $staged/game.apk" ]]
 grep -q "running $stage/home/game.apk from $staged/game.apk" "$stage/log"

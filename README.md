@@ -65,7 +65,9 @@ the display, so the bottom screen's desktop is back when it doesn't. Nothing in 
 - If the bottom screen stays black or shows garbage, set the app's launch options to `DCL_SECOND_SCREEN=copy %command%`, which
   copies each frame instead of sharing Android's memory with gamescope.
 - If gamescope restarts on the bottom screen, the app goes back to one screen until it is started again.
-- `ARMADA_EXT_WAYLAND_DISPLAY= %command%` leaves the bottom screen alone.
+- Decky Compat Loader can turn it off per app, by listing the APK's path in
+  `~/.local/share/lepton14-dcl/second-screen-off`, one per line. For any other app,
+  `ARMADA_EXT_WAYLAND_DISPLAY= %command%` in its launch options does the same.
 
 `second-screen/build.sh` builds the jar, on Debian or Ubuntu with `default-jdk-headless`, `dalvik-exchange`,
 `libandroid-23-java` and `zip`. CI checks that the jar
