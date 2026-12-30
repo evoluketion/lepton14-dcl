@@ -100,18 +100,19 @@ touch "$derived/marker"
 run run
 [[ -e "$derived/marker" ]]
 
-python3 -c 'import socket,sys,time; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.listen(); time.sleep(30)' \
+python3 -c 'import socket,sys,time; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.listen(); time.sleep(300)' \
     "$tmp/run/gamescope-secondary" &
 socket_pid=$!
 for _ in {1..50}; do
     [[ -S "$tmp/run/gamescope-secondary" ]] && break
     sleep 0.02
 done
-# The secondary gamescope's socket is never offered, even when asked for.
+# The secondary gamescope is offered when it is there, unless the launch options say otherwise.
 run run
-[[ "$(<"$tmp/result")" == $'run\nunset' ]]
-ARMADA_EXT_WAYLAND_DISPLAY=gamescope-secondary run run
-[[ "$(<"$tmp/result")" == $'run\nunset' ]]
+[[ "$(<"$tmp/result")" == $'run\ngamescope-secondary' ]]
+ARMADA_EXT_WAYLAND_DISPLAY='' run run
+[[ "$(<"$tmp/result")" == run ]]
+cmp -s "$derived/liblepton/second-screen.jar" "$TOOL/second-screen.jar"
 
 # A Lepton update, an image update or a changed tool directory rebuilds the copy.
 printf 'v2\n' >"$lepton/version.txt"
@@ -138,7 +139,7 @@ inputreader() {
     printf '%s' "$1" >"$lib64/libinputreader.so"
     printf 'v%s\n' "$((build++))" >"$lepton/images/version.txt"
     run run 2>"$tmp/inputreader"
-    [[ "$(<"$tmp/result")" == $'run\nunset' ]]
+    [[ "$(<"$tmp/result")" == $'run\ngamescope-secondary' ]]
 }
 # Once, aligned, with a byte that differs from the one the patch was made from.
 inputreader abcdefZh
@@ -218,7 +219,7 @@ rm "$pins"
 mkdir -p "$pins/vOld-vOld"
 run run 2>"$tmp/log"
 grep -q "keeping a copy of Lepton 14 vT at $pin" "$tmp/log"
-[[ "$(<"$tmp/result")" == $'run\nunset' ]]
+[[ "$(<"$tmp/result")" == $'run\ngamescope-secondary' ]]
 uses "$pin"
 diff -r "$lepton" "$pin"
 [[ -x "$pin/lepton" ]]
@@ -330,6 +331,40 @@ mount $mounts/prefix/armada_no_atrace.rc /vendor/etc/init/android.hardware.atrac
 [[ "$(<"$mounts/prefix/armada_stay_awake.rc")" == \
 'on property:sys.boot_completed=1
     exec -- /system/bin/settings put system screen_off_timeout 2147483647' ]]
+# With a second compositor, an app's container gets the program that makes Android's second screen.
+second_screen_mounts() {
+    XDG_RUNTIME_DIR="$tmp/run" XDG_DATA_HOME="$tmp/second" ARMADA_EXT_WAYLAND_DISPLAY="$1" MOUNTS="$mounts" \
+        bash -euo pipefail -c 'source "$1"; eval "$2"; setup_podman_mounts' _ \
+        "$mounts/lib/liblepton.sh" "function is_app() { $2; }; function get_apk_path() { echo '$tmp/staged/game.apk'; }; ${3:-}" 2>/dev/null | grep -E 'second|wayland' || true
+}
+mkdir -p "$tmp/second/lepton14-dcl"
+printf 'last launch\n' >"$tmp/second/lepton14-dcl/second-screen.log"
+[[ "$(DCL_SECOND_SCREEN=copy second_screen_mounts gamescope-secondary true)" == \
+"mount $tmp/run/gamescope-secondary /waydroid/xdg/wayland-1 rw,U
+mount $tmp/second/lepton14-dcl/second-screen.log /waydroid/xdg/second-screen.log rw
+mount $mounts/lib/second-screen.jar /vendor/etc/second-screen.jar ro
+mount $mounts/prefix/armada_second_screen.rc /vendor/etc/init/armada_second_screen.rc ro" ]]
+[[ ! -s "$tmp/second/lepton14-dcl/second-screen.log" ]]
+grep -q '^service dcl_second_screen .* dcl.secondscreen.Main /waydroid/xdg/wayland-1 320 /waydroid/xdg/second-screen.log copy$' \
+    "$mounts/prefix/armada_second_screen.rc"
+(umask 000; second_screen_mounts gamescope-secondary true >/dev/null)
+[[ "$(stat -c %a "$mounts/prefix/armada_second_screen.rc")" == 644 ]]
+grep -q ' share$' "$mounts/prefix/armada_second_screen.rc"
+# Not without the compositor, nor for a container that runs no app.
+[[ -z "$(second_screen_mounts gone true)" && -z "$(second_screen_mounts '' true)" ]]
+[[ -z "$(second_screen_mounts gamescope-secondary false)" ]]
+# Nor for an APK on Decky Compat Loader's list, by whichever path, even while it runs from a staged copy.
+off="$tmp/second/lepton14-dcl/second-screen-off"
+mkdir -p "$tmp/apps/My Game" "$tmp/staged"
+ln -s "$tmp/apps" "$tmp/apps-link"
+touch "$tmp/apps/My Game/My Game.apk" "$tmp/apps/My Game/Other.apk" "$tmp/staged/game.apk"
+printf '%s\n' "$tmp/gone.apk" "$tmp/apps-link/My Game/My Game.apk" >"$off"
+[[ -z "$(second_screen_mounts gamescope-secondary true "ARMADA_APK='$tmp/apps/My Game/My Game.apk'")" ]]
+[[ -n "$(second_screen_mounts gamescope-secondary true "ARMADA_APK='$tmp/apps/My Game/Other.apk'")" ]]
+[[ -n "$(second_screen_mounts gamescope-secondary true)" ]]
+printf '%s' "$tmp/staged/game.apk" >"$off"
+[[ -n "$(second_screen_mounts gamescope-secondary true "ARMADA_APK='$tmp/apps/My Game/Other.apk'")" ]]
+rm "$off"
 # A launch script left in a reused prefix is replaced, not appended to.
 printf '%s\n' \
     'function prefix() { echo "$MOUNTS/prefix"; }' \
@@ -405,6 +440,22 @@ am start -S other.app/.Other" ]]
 [[ "$(REQUESTED='      android.permission.INTERNET' start_app)" == 'am start -S own.app/.Main' ]]
 [[ "$(REQUESTED="$all_files" APPOPS_EXIT=1 start_app)" == *$'\nam start -S own.app/.Main' ]]
 
+# An app waits for the second screen, whose helper says when it is there, and starts regardless after a while.
+printf '%s\n' 'function is_app() { true; }' >>"$mounts/lib/liblepton.valve.sh"
+printf '%s\n' '#!/usr/bin/env bash' 'echo asked >>"$ASKED"; [[ "$(wc -l <"$ASKED")" -lt 3 ]] || echo ready' >"$tmp/android/getprop"
+chmod +x "$tmp/android/getprop"
+[[ "$(REQUESTED='' ASKED="$tmp/asked" XDG_RUNTIME_DIR="$tmp/run" ARMADA_EXT_WAYLAND_DISPLAY=gamescope-secondary start_app)" == \
+    'am start -S own.app/.Main' ]]
+[[ "$(wc -l <"$tmp/asked")" == 3 ]]
+# A helper that died without saying so is not waited for.
+printf '%s\n' '#!/usr/bin/env bash' '[[ "$1" != init.svc.dcl_second_screen ]] || echo stopped' >"$tmp/android/getprop"
+SECONDS=0
+[[ "$(REQUESTED='' XDG_RUNTIME_DIR="$tmp/run" ARMADA_EXT_WAYLAND_DISPLAY=gamescope-secondary start_app)" == \
+    'am start -S own.app/.Main' && "$SECONDS" -lt 5 ]]
+# These commands go inside double quotes in an init script, which would expand or end at these.
+if XDG_RUNTIME_DIR="$tmp/run" ARMADA_EXT_WAYLAND_DISPLAY=gamescope-secondary bash -euo pipefail -c \
+    'source "$1"; run_app_commands' _ "$mounts/lib/liblepton.sh" 2>/dev/null | grep '[$"]'; then exit 1; fi
+
 # An APK sharing its folder (armada-os/armada#691) runs from a folder of its own.
 stage="$tmp/stage"
 mkdir -p "$stage/lib" "$stage/home/obb" "$stage/alone" "$stage/split" "$stage/data"
@@ -425,6 +476,8 @@ mounts_for() {
 staged="$stage/data/lepton14-dcl/apks/steamlaunch-1"
 # In a folder with other files and mounts, like $HOME, the APK and its own files are linked across.
 touch "$stage/home/game.apk" "$stage/home/other.apk" "$stage/home/notes.txt" "$stage/home/obb/main.obb" "$stage/home/steam_appid.txt"
+[[ "$(APK="$stage/home/game.apk" LEPTON_CONTEXT=steamlaunch-1 XDG_DATA_HOME="$stage/data" bash -euo pipefail -c \
+    'source "$1"; setup_mounts >/dev/null; echo "$ARMADA_APK"' _ "$stage/lib/liblepton.sh" 2>/dev/null)" == "$stage/home/game.apk" ]]
 [[ "$(mounts_for "$stage/home/game.apk")" == "valve mounts $staged/game.apk
 after $staged/game.apk" ]]
 grep -q "running $stage/home/game.apk from $staged/game.apk" "$stage/log"

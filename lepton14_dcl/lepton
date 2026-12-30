@@ -206,6 +206,7 @@ if [[ "$(cat "${tool}/.stamp" 2>/dev/null || true)" != "${stamp}" ]]; then
     cp "${here}/liblepton.sh" "${tool}.new/liblepton/liblepton.sh"
     cp "${here}/launcher-alias.py" "${tool}.new/liblepton/launcher-alias.py"
     cp -r "${here}/wallpapers" "${tool}.new/liblepton/wallpapers"
+    cp "${here}/second-screen.jar" "${tool}.new/liblepton/second-screen.jar"
     patch_library "${tool}.new" system/lib64/libinputreader.so libinputreader.patch \
         "gamepad sticks will read wrong"
     patch_library "${tool}.new" vendor/lib64/hw/hwcomposer.waydroid.so hwcomposer.patch \
@@ -233,7 +234,9 @@ if [[ "$(cat "${tool}/.stamp" 2>/dev/null || true)" != "${stamp}" ]]; then
 fi
 exec {lock}>&-
 
-# The second screen needs Armada's Android 11 hwcomposer, so liblepton.sh must not offer it.
-unset ARMADA_EXT_WAYLAND_DISPLAY
+# Dual-screen devices run a second gamescope for the bottom screen in game mode.
+if [[ -z "${ARMADA_EXT_WAYLAND_DISPLAY+set}" && -S "${XDG_RUNTIME_DIR:-}/gamescope-secondary" ]]; then
+    export ARMADA_EXT_WAYLAND_DISPLAY=gamescope-secondary
+fi
 
 exec "${tool}/lepton" "$@"
