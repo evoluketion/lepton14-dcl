@@ -276,6 +276,25 @@ if armada_wrap setup_podman_mounts "gamepads and the second display"; then
             >"$(prefix)/armada_stay_awake.rc"
         podman_mount_entry "$(prefix)/armada_stay_awake.rc" /vendor/etc/init/armada_stay_awake.rc ro
 
+        # Android opens a picked folder's files through its media service, which refuses those that others can't
+        # read. With storage set to /, the service finds no volume for a host path, and Android's file provider,
+        # which has already checked that the app was given the folder, opens the file itself. Not while Android is
+        # first set up, as its built-in sounds wouldn't be found either.
+        if ! is_sysbake; then
+            local STORAGE="$(prefix)/armada_storage.rc"
+            printf '%s\n' 'on init' '    export ANDROID_STORAGE /' >"${STORAGE}"
+            chmod 0644 "${STORAGE}" # init skips files others can write to
+            podman_mount_entry "${STORAGE}" /vendor/etc/init/armada_storage.rc ro
+        fi
+
+        # The home folder itself is a temporary one in the container. An app gets an error if it makes something
+        # there, instead of losing it when it closes.
+        if ! is_sysbake; then
+            printf '%s\n' 'on post-fs-data' "    chmod 0555 \"${HOME}\"" >"$(prefix)/armada_home.rc"
+            chmod 0644 "$(prefix)/armada_home.rc"
+            podman_mount_entry "$(prefix)/armada_home.rc" /vendor/etc/init/armada_home.rc ro
+        fi
+
         # Android 14's atrace HAL aborts without tracefs, and init restarts it every 5 seconds,
         # each time leaving a core dump on the host. Without access to tracefs, leave it out.
         if [[ ! -r "${ARMADA_TRACEFS:-/sys/kernel/tracing}/events" ]]; then
@@ -326,6 +345,27 @@ if armada_wrap setup_props "phone density, other apps' windows and frame pacing"
     }
 fi
 
+# Shares the folders in the home folder, but not the hidden ones, which hold keys and logins, or Decky's plugins.
+# A link is followed only to somewhere that is shared too.
+function armada_share_home()
+{
+    local ENTRY TARGET HOME_DIR="$(readlink -f "${HOME}")"
+    for ENTRY in "${HOME}"/*/; do
+        ENTRY="${ENTRY%/}"
+        TARGET="$(readlink -f "${ENTRY}")" || continue
+        case "${TARGET}/" in
+            "${HOME_DIR}"/.*|"${HOME_DIR}"/homebrew/*|"${HOME_DIR}/") continue ;;
+            "${HOME_DIR}"/*|"/run/media/${USER}"/*) ;;
+            *) continue ;;
+        esac
+        if [[ "${ENTRY}${TARGET}" == *[,\"$'\n']* ]]; then
+            armada_log "podman can't share a folder with this name: ${ENTRY}"
+            continue
+        fi
+        podman_mount_entry "${TARGET}" "${ENTRY}" rw
+    done
+}
+
 if armada_wrap setup_mounts "home folder and SD cards"; then
     function setup_mounts()
     {
@@ -366,7 +406,7 @@ if armada_wrap setup_mounts "home folder and SD cards"; then
             rm -rf "${SHARED}/SD cards"
             ln -s "/run/media/${USER}" "${SHARED}/SD cards"
         fi
-        podman_mount_entry "${HOME}" "${HOME}" rw
+        armada_share_home
         podman_mount_entry_optional "/run/media/${USER}" "/run/media/${USER}" rw
     }
 fi

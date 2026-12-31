@@ -34,8 +34,10 @@ timing feedback that causes this, so a steady 30 or 60 fps game reaches the scre
 Lepton 14 refuses an app whose launcher entry is an `activity-alias`, calling the APK malformed. The tool
 finds the alias itself, with `lepton14_dcl/launcher-alias.py`, and starts the app by it.
 
-Apps that request All files access get it at every launch. They can then read and change your home
-folder and SD cards, and turning it off in Android only lasts until the next launch.
+Every app can read and change the folders in your home folder and everything on your SD cards, even if you only
+pick one folder in the app, so only install apps you trust. Hidden folders, where keys and logins are kept, and
+`homebrew` are left out, but Lepton itself shares Steam's folder with every app. Apps that request All files access
+get it at every launch, and turning it off in Android only lasts until the next one.
 
 Android's home screen shows for a moment while an app loads. The tool gives it Lepton's logo
 as its wallpaper. Decky Compat Loader can change it for the next time an app starts, by putting one of

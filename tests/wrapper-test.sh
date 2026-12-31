@@ -332,6 +332,29 @@ mount $mounts/prefix/armada_no_atrace.rc /vendor/etc/init/android.hardware.atrac
 [[ "$(<"$mounts/prefix/armada_stay_awake.rc")" == \
 'on property:sys.boot_completed=1
     exec -- /system/bin/settings put system screen_off_timeout 2147483647' ]]
+# Apps can read files in the folders picked for them even if others can't, except while Android is first set up.
+[[ ! -e "$mounts/prefix/armada_storage.rc" ]]
+sed -i 's/^function is_sysbake.*/function is_sysbake() { false; }/' "$mounts/lib/liblepton.valve.sh"
+[[ "$(podman_mounts "$tmp/tracefs")" == *"
+mount $mounts/prefix/armada_storage.rc /vendor/etc/init/armada_storage.rc ro"* ]]
+[[ "$(<"$mounts/prefix/armada_storage.rc")" == $'on init\n    export ANDROID_STORAGE /' ]]
+[[ "$(stat -c %a "$mounts/prefix/armada_storage.rc")" == 644 ]]
+# The home folder itself is only a place for the folders shared in it, so apps can't save there.
+[[ "$(<"$mounts/prefix/armada_home.rc")" == "on post-fs-data
+    chmod 0555 \"$HOME\"" ]]
+# The folders in the home folder are shared, without hidden ones and Decky's, whatever a link is called.
+home="$tmp/share home"
+mkdir -p "$home/Roms/GBA" "$home/My Saves" "$home/.ssh" "$home/homebrew/plugins" "$home/a,b" "$tmp/outside"
+ln -s .ssh "$home/keys"
+ln -s "$tmp/outside" "$home/outside"
+ln -s . "$home/all"
+ln -s homebrew/plugins "$home/plugins"
+ln -s Roms/GBA "$home/GBA"
+touch "$home/file.gba"
+[[ "$(HOME="$home" MOUNTS="$mounts" bash -euo pipefail -c 'source "$1"; armada_share_home' _ "$mounts/lib/liblepton.sh" 2>/dev/null | LC_ALL=C sort)" == \
+"mount $home/My Saves $home/My Saves rw
+mount $home/Roms $home/Roms rw
+mount $home/Roms/GBA $home/GBA rw" ]]
 # With a second compositor, an app's container gets the program that makes Android's second screen.
 second_screen_mounts() {
     XDG_RUNTIME_DIR="$tmp/run" XDG_DATA_HOME="$tmp/second" ARMADA_EXT_WAYLAND_DISPLAY="$1" MOUNTS="$mounts" \
