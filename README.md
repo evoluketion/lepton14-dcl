@@ -78,6 +78,33 @@ the display, so the bottom screen's desktop is back when it doesn't. Nothing in 
 `zipalign`. CI checks that both match their source, so commit them together; other JDKs than 21 may pack them
 differently. The system app is signed with the test key Android publishes, as Lepton 14 is.
 
+## Vulkan drivers
+
+Experimental. An app can run on a Vulkan driver of its own instead of Lepton's. `lepton14_dcl/tested-drivers.json`
+lists the drivers this version was tested with, with their download and checksums: for now
+[TurnipZ](https://github.com/AlexSanz0902/turnip-sd865-z) by AlexSanz0902, a Turnip for Android phones aimed at
+emulators. It is faster in some games and slower in others. This repository doesn't contain it: Decky Compat Loader
+downloads it from its author's release into `~/.local/share/lepton14-dcl/drivers/turnipz/driver.so` once an app is
+given it, and keeps the picks in `~/.local/share/lepton14-dcl/vulkan-drivers`, one per line: the driver's id, a space
+and the APK's path.
+
+Android's Vulkan loader then gets `lepton14_dcl/vulkan-dispatcher.so` (source in `vulkan-driver/`). It opens the
+picked driver in that app's processes and the system's in all others.
+
+- Turnip builds for phones only know Qualcomm's KGSL kernel driver. The dispatcher translates its requests for the
+  upstream msm driver that Armada uses.
+- A driver that doesn't load, or doesn't support the GPU, is skipped and the app gets the system's. In `logcat`, the
+  tags `dcl-vulkan` and `dcl-kgsl` say what happened. After a GPU fault the app has to be restarted.
+- OpenGL ES stays on the system's driver, as drivers for phones lack what Lepton's OpenGL needs.
+- The picked driver also takes the place of drivers the app keeps itself in `files/gpu_drivers`. Until it is set back
+  to the system's, the app can't delete those.
+
+`scripts/update-turnipz.py <version>` lists another TurnipZ release. Try it on a device before releasing that. The
+script also finds the one byte that Decky Compat Loader changes in its copy, and says why.
+
+`vulkan-driver/build.sh <folder of Android NDK r28c>` builds the dispatcher. CI checks that it matches its source, so
+commit them together.
+
 ## Install
 
 1. Install Lepton 14 from a desktop terminal: `steam steam://install/5181730`
@@ -95,14 +122,20 @@ launch.
 
     bash tests/wrapper-test.sh
     bash second-screen/tests/run.sh
+    bash vulkan-driver/tests/run.sh
 
 The second needs a JDK, a C compiler, `libwayland-dev` and `wayland-protocols`, and also tests against `sway`
-(with `grim`) and `weston` if they are installed.
+(with `grim`) and `weston` if they are installed. The third needs `gcc`, and `gcc-aarch64-linux-gnu` and
+`qemu-user` for its last part.
 
 ## Releases
 
 Publish a GitHub release tagged `v<version>` and CI attaches `lepton14_dcl-<version>.tar.gz` and its
 `.sha256sum`. To build the same archive locally: `./scripts/package.sh <version>`.
+
+Experimental versions come from the `experimental` branch, without merging it: publish a pre-release tagged
+`v<next version>-experimental.<number>` with that branch as its target. CI refuses such a tag on a normal release.
+Decky Compat Loader only offers it where "Allow pre-releases" is on for Lepton 14.
 
 ## Upstream
 

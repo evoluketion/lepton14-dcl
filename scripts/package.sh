@@ -3,8 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version="${1:-$(< lepton14_dcl/version)}"
-if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    echo "version must look like 0.0.0, got ${version}" >&2
+if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-experimental\.[0-9]+)?$ ]]; then
+    echo "version must look like 0.0.0 or 0.0.0-experimental.1, got ${version}" >&2
     exit 1
 fi
 name="lepton14_dcl-${version}.tar.gz"

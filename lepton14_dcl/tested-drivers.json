@@ -1,0 +1,18 @@
+[
+  {
+    "id": "turnipz",
+    "name": "TurnipZ",
+    "version": "0.6.0",
+    "page": "https://github.com/AlexSanz0902/turnip-sd865-z",
+    "url": "https://github.com/AlexSanz0902/turnip-sd865-z/releases/download/v0.6.0/TurnipZ-0.6.0.zip",
+    "size": 3188678,
+    "sha256": "e7f3f991b4fbc3d40a12e3f09e00f2eddef368c01fdbf633aefba008961e1b78",
+    "library": "libvulkan_freedreno.so",
+    "change": {
+      "offset": 3909581,
+      "from": 0,
+      "to": 1
+    },
+    "library_sha256": "734eac618fd35dd02f1d91609c9c1c6be2b7a3a5c21a712fc88f96ac18cb7071"
+  }
+]

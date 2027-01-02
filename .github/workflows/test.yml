@@ -24,6 +24,24 @@ jobs:
           bash second-screen/build.sh
           git diff --exit-code lepton14_dcl/second-screen.jar lepton14_dcl/second-screen-system.apk
 
+      - name: Test the Vulkan dispatcher
+        run: |
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user
+          bash vulkan-driver/tests/run.sh
+
+      - name: Check that the Vulkan dispatcher matches its source
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/ndk.zip" https://dl.google.com/android/repository/android-ndk-r28c-linux.zip
+          echo "a7b54a5de87fecd125a17d54f73c446199e72a64  $RUNNER_TEMP/ndk.zip" | sha1sum -c -
+          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+          bash vulkan-driver/build.sh "$RUNNER_TEMP/android-ndk-r28c"
+          git diff --exit-code lepton14_dcl/vulkan-dispatcher.so
+
+      - name: Check the tested Vulkan driver against its release
+        run: |
+          python3 scripts/update-turnipz.py
+          git diff --exit-code lepton14_dcl/tested-drivers.json
+
       - name: Shellcheck
         # liblepton.sh is Armada's, sourced into Valve's script; SC2016: single quotes expand in the child shell.
-        run: shellcheck -e SC2016 lepton14_dcl/lepton scripts/package.sh tests/wrapper-test.sh second-screen/build.sh second-screen/tests/run.sh
+        run: shellcheck -e SC2016 lepton14_dcl/lepton scripts/package.sh tests/wrapper-test.sh second-screen/build.sh second-screen/tests/run.sh vulkan-driver/build.sh vulkan-driver/tests/run.sh

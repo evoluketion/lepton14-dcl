@@ -323,12 +323,64 @@ if armada_wrap setup_podman_mounts "gamepads and the second display"; then
     }
 fi
 
+ARMADA_VULKAN_HAL=/vendor/lib64/hw/vulkan.freedreno.so
+
+# Decky Compat Loader lists the Vulkan driver picked for an APK, as the driver's folder in drivers/ and the APK's path.
+# Only drivers in tested-drivers.json are used.
+function armada_vulkan_driver()
+{
+    local DATA="${XDG_DATA_HOME:-${HOME}/.local/share}/lepton14-dcl" APK LINE ID
+    local TESTED="$(dirname -- "${BASH_SOURCE[0]}")/tested-drivers.json"
+    [[ -r "${DATA}/vulkan-drivers" ]] || return 0
+    APK="$(readlink -f "${ARMADA_APK:-$(get_apk_path)}")"
+    while IFS= read -r LINE || [[ -n "${LINE}" ]]; do
+        ID="${LINE%% *}"
+        [[ "${LINE}" == *" /"* && "$(readlink -f "${LINE#* }")" == "${APK}" ]] || continue
+        if [[ ! "${ID}" =~ ^[a-z0-9]+$ ]] || ! grep -qF "\"id\": \"${ID}\"" "${TESTED}"; then
+            armada_log "the Vulkan driver ${ID} isn't one this version supports; using the system's"
+        elif [[ -r "${DATA}/drivers/${ID}/driver.so" ]]; then
+            printf '%s' "${DATA}/drivers/${ID}/driver.so"
+        else
+            armada_log "the Vulkan driver ${ID} is gone; using the system's"
+        fi
+        return 0
+    done <"${DATA}/vulkan-drivers"
+}
+
+# Gives the app its own Vulkan driver. Android's loader gets vulkan-dispatcher.so, which opens the picked driver in
+# the app's processes and the system's everywhere else, or where the picked one finds no GPU. Its source is in
+# vulkan-driver/. An app that brings drivers of its own gets the picked one in place of those too.
+function armada_vulkan_mounts()
+{
+    local DRIVER="$(armada_vulkan_driver)" DISPATCHER="$(dirname -- "${BASH_SOURCE[0]}")/vulkan-dispatcher.so" I OWN NAME
+    ARMADA_VULKAN_APP=
+    [[ -n "${DRIVER}" ]] || return 0
+    for I in "${!PODMAN_CMDLINE[@]}"; do
+        [[ "${PODMAN_CMDLINE[I]}" == *"destination=${ARMADA_VULKAN_HAL}"* &&
+            "$(armada_mount_destination "${PODMAN_CMDLINE[I]}")" == "${ARMADA_VULKAN_HAL}" ]] || continue
+        PODMAN_CMDLINE[I]="${PODMAN_CMDLINE[I]/destination=${ARMADA_VULKAN_HAL}/destination=${ARMADA_VULKAN_HAL%/*}/vulkan.dcl_stock.so}"
+        podman_mount_entry "${DISPATCHER}" "${ARMADA_VULKAN_HAL}" ro
+        podman_mount_entry "${DRIVER}" "${ARMADA_VULKAN_HAL%/*}/vulkan.dcl_custom.so" ro
+        ARMADA_VULKAN_APP="$(get_app_id)"
+        for OWN in "$(data_mount_path)/data/${ARMADA_VULKAN_APP}/files/gpu_drivers"/*/; do
+            NAME="$(sed -n 's/.*"libraryName"[[:space:]]*:[[:space:]]*"\([^"/]*\)".*/\1/p' "${OWN}meta.json" 2>/dev/null)" || true
+            OWN+="${NAME:-libvulkan_freedreno.so}"
+            # podman can't take these in a path.
+            [[ -f "${OWN}" && "${OWN}" != *[,\"$'\n']* ]] || continue
+            podman_mount_entry "${DISPATCHER}" "/data/${OWN#"$(data_mount_path)/"}" ro
+        done
+        return 0
+    done
+    armada_log "Lepton mounts no Vulkan driver at ${ARMADA_VULKAN_HAL}; skipping: the app's own"
+}
+
 if armada_wrap setup_props "phone density, other apps' windows and frame pacing"; then
     function setup_props()
     {
         valve_setup_props "$@"
 
         local PROPS_FILE="$(props_file)"
+        [[ -z "${ARMADA_VULKAN_APP:-}" ]] || echo "ro.dcl.vulkan.app=${ARMADA_VULKAN_APP}" >> "${PROPS_FILE}"
         # Without a density the display HAL falls back to 180 dpi and Android's own UI is half size.
         echo "ro.sf.lcd_density=320" >> "${PROPS_FILE}"
         # Showing only the app's windows, Lepton 14 stops updating the screen when another app's window
@@ -392,6 +444,9 @@ if armada_wrap setup_mounts "home folder and SD cards"; then
 
         if is_sysbake; then
             return 0
+        fi
+        if is_app; then
+            armada_vulkan_mounts
         fi
 
         # Apps that turn a picked folder back into a file path only accept shared storage.

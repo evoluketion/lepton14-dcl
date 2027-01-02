@@ -18,8 +18,12 @@ jobs:
       - name: Check tag
         env:
           TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag must look like v0.0.0, got $TAG"; exit 1; }
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-experimental\.[0-9]+)?$ ]] ||
+            { echo "Tag must look like v0.0.0 or v0.0.0-experimental.1, got $TAG"; exit 1; }
+          [[ "$TAG" != *-experimental.* || "$PRERELEASE" == true ]] ||
+            { echo "$TAG must be marked as a pre-release, or everyone is offered it"; exit 1; }
 
       - name: Test
         run: bash tests/wrapper-test.sh

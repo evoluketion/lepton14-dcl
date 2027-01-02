@@ -114,6 +114,8 @@ ARMADA_EXT_WAYLAND_DISPLAY='' run run
 [[ "$(<"$tmp/result")" == run ]]
 cmp -s "$derived/liblepton/second-screen.jar" "$TOOL/second-screen.jar"
 cmp -s "$derived/liblepton/second-screen-system.apk" "$TOOL/second-screen-system.apk"
+cmp -s "$derived/liblepton/vulkan-dispatcher.so" "$TOOL/vulkan-dispatcher.so"
+cmp -s "$derived/liblepton/tested-drivers.json" "$TOOL/tested-drivers.json"
 
 # A Lepton update, an image update or a changed tool directory rebuilds the copy.
 printf 'v2\n' >"$lepton/version.txt"
@@ -411,6 +413,63 @@ props_for() {
 }
 [[ "$(props_for 1)" == $'valve=1\nro.sf.lcd_density=320\nlepton.show_full_ui=true\nwaydroid.background_start=false\npersist.waydroid.no_presentation=true' ]]
 [[ "$(props_for 0)" == $'valve=1\nro.sf.lcd_density=320' ]]
+
+# An app with a Vulkan driver picked in Decky Compat Loader gets it through the dispatcher, in place of its own too.
+printf '%s\n' 'APP_PATH= APP_DIR=/foo' \
+    'function prefix() { echo "$MOUNTS/prefix"; }' \
+    'function props_file() { echo "$MOUNTS/prefix/lepton.prop"; }' \
+    'function data_mount_path() { echo "$MOUNTS/data"; }' \
+    'function podman_mount_entry() { PODMAN_CMDLINE+=(--mount "type=bind,source=$1,destination=$2,$3"); }' \
+    'function podman_mount_entry_optional() { :; }' \
+    'function get_apk_path() { echo "$APK"; }' \
+    'function get_app_id() { echo own.app; }' \
+    'function is_app() { [[ "$APP" == 1 ]]; }' \
+    'function is_sysbake() { [[ "$APP" == bake ]]; }' \
+    'function setup_mounts() { PODMAN_CMDLINE=(run --mount "type=bind,source=/host/turnip.so,destination=$HAL,ro"); }' \
+    'function setup_props() { echo valve=1 >"$(props_file)"; }' \
+    >"$mounts/lib/liblepton.valve.sh"
+hw=/vendor/lib64/hw
+driver_mounts() {
+    HOME="$home" XDG_DATA_HOME="$tmp/drivers" MOUNTS="$mounts" APP="$1" APK="$2" HAL="${3:-$hw/vulkan.freedreno.so}" \
+        bash -euo pipefail -c 'source "$1"; setup_mounts; setup_props; printf "%s\n" "${PODMAN_CMDLINE[@]}"' _ \
+        "$mounts/lib/liblepton.sh" 2>"$tmp/drivers.log" | sed -n 's/^type=bind,source=\(.*\),destination=\(.*\),ro$/\1 \2/p'
+    sed -n 's/^ro.dcl.vulkan.app=/app /p' "$mounts/prefix/lepton.prop"
+}
+list="$tmp/drivers/lepton14-dcl/vulkan-drivers"
+cp "$TOOL/tested-drivers.json" "$mounts/lib/"
+mkdir -p "$tmp/drivers/lepton14-dcl/drivers/turnipz" "$mounts/data/media/0" \
+    "$mounts/data/data/own.app/files/gpu_drivers/"{"My Turnip","a,b",empty,purple}
+touch "$tmp/drivers/lepton14-dcl/drivers/turnipz/driver.so" \
+    "$mounts/data/data/own.app/files/gpu_drivers/"{"My Turnip","a,b"}/libvulkan_freedreno.so \
+    "$mounts/data/data/own.app/files/gpu_drivers/purple/"{vulkan.purple,helper}.so
+printf '{\n  "name": "Purple",\n  "libraryName": "vulkan.purple.so"\n}\n' >"$mounts/data/data/own.app/files/gpu_drivers/purple/meta.json"
+game="$tmp/apps/My Game/My Game.apk"
+system="/host/turnip.so $hw/vulkan.freedreno.so"
+[[ "$(driver_mounts 1 "$game")" == "$system" ]]
+printf '%s\n' "turnipz $tmp/gone.apk" "turnipz $tmp/apps-link/My Game/My Game.apk" >"$list"
+[[ "$(driver_mounts 1 "$game")" == "/host/turnip.so $hw/vulkan.dcl_stock.so
+$mounts/lib/vulkan-dispatcher.so $hw/vulkan.freedreno.so
+$tmp/drivers/lepton14-dcl/drivers/turnipz/driver.so $hw/vulkan.dcl_custom.so
+$mounts/lib/vulkan-dispatcher.so /data/data/own.app/files/gpu_drivers/My Turnip/libvulkan_freedreno.so
+$mounts/lib/vulkan-dispatcher.so /data/data/own.app/files/gpu_drivers/purple/vulkan.purple.so
+app own.app" ]]
+# Not for another app, while Android is first set up, with a driver that is gone, or where Lepton mounts none.
+[[ "$(driver_mounts 1 "$tmp/apps/My Game/Other.apk")" == "$system" ]]
+[[ "$(driver_mounts bake "$game")" == "$system" && "$(driver_mounts 0 "$game")" == "$system" ]]
+[[ "$(driver_mounts 1 "$game" /vendor/other.so)" == "/host/turnip.so /vendor/other.so" ]]
+grep -q 'mounts no Vulkan driver' "$tmp/drivers.log"
+# Only a driver that this version was tested with is used.
+mkdir "$tmp/drivers/lepton14-dcl/drivers/other"
+touch "$tmp/drivers/lepton14-dcl/drivers/other/driver.so"
+for id in other ../drivers/turnipz; do
+    printf '%s\n' "$id $game" >"$list"
+    [[ "$(driver_mounts 1 "$game")" == "$system" ]]
+    grep -q "driver $id isn't one this version supports" "$tmp/drivers.log"
+done
+rm "$tmp/drivers/lepton14-dcl/drivers/turnipz/driver.so"
+printf '%s\n' "turnipz $game" >"$list"
+[[ "$(driver_mounts 1 "$game")" == "$system" ]]
+grep -q 'driver turnipz is gone' "$tmp/drivers.log"
 
 # The home screen shows Lepton's logo or the chosen wallpaper, and Android's own if chosen or without the image.
 [[ -s "$derived/liblepton/wallpapers/lepton.webp" && -s "$derived/liblepton/wallpapers/armada.webp" ]]
